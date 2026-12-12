@@ -10,7 +10,7 @@ call `download()` once.
 ## Install
 
 ```bash
-uv add "scuti-tts-kitten2 @ git+https://github.com/ModelLibraries/scuti_tts_kitten2.git"
+uv add "scuti-tts-kitten2 @ git+https://github.com/ScutiModelLibraries/scuti_tts_kitten2.git"
 ```
 
 Kitten2 runs on the GPU, so `torch` and `torchaudio` must come from the CUDA 12.6 index; PyPI ships
