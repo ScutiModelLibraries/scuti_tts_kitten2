@@ -8,10 +8,10 @@ Weights are never downloaded at runtime; call `download()` once to fetch them fr
 from __future__ import annotations
 
 import asyncio
-import codecs
+import importlib
 import io
-import locale
 import os
+import sys
 import tempfile
 import wave
 from pathlib import Path
@@ -97,6 +97,24 @@ def _seed_decoder_cache() -> None:
         ref.write_text(DECODER_REVISION, encoding="utf-8")
 
 
+def _utf8_open(file: Any, mode: str = "r", buffering: int = -1, encoding: str | None = None,
+               *args: Any, **kwargs: Any) -> Any:
+    """`open` whose text modes default to UTF-8."""
+    if "b" not in mode and encoding is None:
+        encoding = "utf-8"
+    return io.open(file, mode, buffering, encoding, *args, **kwargs)
+
+
+def _read_kittenml_files_as_utf8() -> None:
+    """kittenml opens text files without an encoding, which fails on a Windows legacy code page.
+    Give its modules, and only those, an `open` that defaults to UTF-8."""
+    # shortcut: covers open() calls only; if kittenml adds Path.read_text(), PYTHONUTF8=1 is the fallback.
+    importlib.import_module("kittenml.kittentts2.model")  # loaded late by kittenml itself
+    for name, module in list(sys.modules.items()):
+        if name == "kittenml" or name.startswith("kittenml."):
+            module.open = _utf8_open
+
+
 class Kitten2:
     """One loaded KittenTTS 2 model on the GPU.
 
@@ -130,19 +148,18 @@ class Kitten2:
             raise FileNotFoundError(
                 f"Kitten2 weights missing for build {build!r} in {folder}: {', '.join(missing)}"
             )
-        # kittenml opens its text files without an encoding, which fails on a Windows legacy code page.
-        if codecs.lookup(locale.getpreferredencoding(False)).name != "utf-8":
-            raise RuntimeError("Kitten2 needs Python's UTF-8 mode: set PYTHONUTF8=1 before starting Python")
         import torch
 
         if not torch.cuda.is_available():
             raise RuntimeError("Kitten2 needs an NVIDIA GPU")
-        from kittenml import KittenTTS
+        def build_model() -> Any:
+            from kittenml import KittenTTS
+
+            _read_kittenml_files_as_utf8()
+            return KittenTTS(str(root), device="cuda", weights=build, decoder="default")
 
         try:
-            model = await asyncio.to_thread(
-                KittenTTS, str(root), device="cuda", weights=build, decoder="default"
-            )
+            model = await asyncio.to_thread(build_model)
         except Exception as exc:
             raise RuntimeError("kittenml failed to load the Kitten2 model") from exc
         voices = tuple(sorted(model.available_voices))

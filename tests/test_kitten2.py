@@ -1,5 +1,4 @@
 import asyncio
-import locale
 import sys
 import types
 from pathlib import Path
@@ -14,7 +13,6 @@ from scuti_tts_kitten2 import Kitten2, download
 def fakes(monkeypatch, tmp_path):
     cache = tmp_path / "cache" / "models--decoder"
     seen = {}
-    monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "UTF-8")
 
     def snapshot_download(repo, *, local_dir, allow_patterns, **kw):
         seen["patterns"] = allow_patterns
@@ -49,6 +47,8 @@ def fakes(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
         cuda=types.SimpleNamespace(is_available=lambda: True, empty_cache=lambda: None)))
     monkeypatch.setitem(sys.modules, "kittenml", types.SimpleNamespace(KittenTTS=KittenTTS))
+    seen["module"] = types.ModuleType("kittenml.kittentts2.model")
+    monkeypatch.setitem(sys.modules, "kittenml.kittentts2.model", seen["module"])
     seen["ref"] = cache / "refs" / "main"
     return seen
 
@@ -86,11 +86,17 @@ def test_speak_clone_and_unload(fakes, tmp_path):
     asyncio.run(go())
 
 
-def test_load_explains_a_legacy_code_page(monkeypatch, tmp_path):
-    async def go():
-        folder = await download(tmp_path / "w")
-        monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "cp1252")
-        with pytest.raises(RuntimeError, match="PYTHONUTF8=1"):
-            await Kitten2.load(folder)
+def test_only_kittenml_modules_read_text_as_utf8(fakes, tmp_path):
+    asyncio.run(_load(tmp_path))
+    opener = fakes["module"].open
+    path = tmp_path / "voices.json"
+    path.write_bytes("é ā".encode("utf-8"))
+    with opener(path) as file:
+        assert file.encoding == "utf-8" and file.read() == "é ā"
+    with opener(path, "rb") as file:
+        assert file.read() == "é ā".encode("utf-8")
+    assert "open" not in vars(sys.modules[__name__])
 
-    asyncio.run(go())
+
+async def _load(tmp_path):
+    await Kitten2.load(await download(tmp_path / "w"))
