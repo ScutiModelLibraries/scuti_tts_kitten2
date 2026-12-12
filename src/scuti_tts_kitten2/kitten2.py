@@ -8,7 +8,9 @@ Weights are never downloaded at runtime; call `download()` once to fetch them fr
 from __future__ import annotations
 
 import asyncio
+import codecs
 import io
+import locale
 import os
 import tempfile
 import wave
@@ -128,6 +130,9 @@ class Kitten2:
             raise FileNotFoundError(
                 f"Kitten2 weights missing for build {build!r} in {folder}: {', '.join(missing)}"
             )
+        # kittenml opens its text files without an encoding, which fails on a Windows legacy code page.
+        if codecs.lookup(locale.getpreferredencoding(False)).name != "utf-8":
+            raise RuntimeError("Kitten2 needs Python's UTF-8 mode: set PYTHONUTF8=1 before starting Python")
         import torch
 
         if not torch.cuda.is_available():

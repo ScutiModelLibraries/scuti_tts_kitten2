@@ -1,4 +1,5 @@
 import asyncio
+import locale
 import sys
 import types
 from pathlib import Path
@@ -13,6 +14,7 @@ from scuti_tts_kitten2 import Kitten2, download
 def fakes(monkeypatch, tmp_path):
     cache = tmp_path / "cache" / "models--decoder"
     seen = {}
+    monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "UTF-8")
 
     def snapshot_download(repo, *, local_dir, allow_patterns, **kw):
         seen["patterns"] = allow_patterns
@@ -80,5 +82,15 @@ def test_speak_clone_and_unload(fakes, tmp_path):
         await model.unload()
         with pytest.raises(RuntimeError):
             await model.synthesize("hi", voice="a")
+
+    asyncio.run(go())
+
+
+def test_load_explains_a_legacy_code_page(monkeypatch, tmp_path):
+    async def go():
+        folder = await download(tmp_path / "w")
+        monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "cp1252")
+        with pytest.raises(RuntimeError, match="PYTHONUTF8=1"):
+            await Kitten2.load(folder)
 
     asyncio.run(go())

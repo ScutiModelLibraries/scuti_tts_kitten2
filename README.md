@@ -28,6 +28,15 @@ torch = { index = "pytorch-cu126" }
 torchaudio = { index = "pytorch-cu126" }
 ```
 
+## Windows: turn on UTF-8 mode
+
+Set `PYTHONUTF8=1` before starting Python. The `kittenml` package reads its files without naming an
+encoding, so `load()` raises `RuntimeError` on a Windows legacy code page without it.
+
+```powershell
+$env:PYTHONUTF8 = "1"
+```
+
 ## Example
 
 ```python
